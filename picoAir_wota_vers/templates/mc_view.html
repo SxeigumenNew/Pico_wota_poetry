@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Просмотр данных МК</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {margin:0; font-family:sans-serif; background:#f5f5f5; display:flex; flex-direction:column; height:100vh;}
+    header {
+      background:#333; color:white; padding:10px 20px;
+      display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+      border-radius:0 0 8px 8px; box-shadow:0 2px 6px rgba(0,0,0,0.2);
+    }
+    button, select, input {
+      padding:8px 14px; border:none; border-radius:8px;
+      font-size:14px; box-sizing:border-box;
+    }
+    button { cursor:pointer; transition:0.2s; background:#4CAF50; color:white; }
+    button:hover { background:#45a049; }
+    button.danger { background:#d9534f; }
+    button.danger:hover { background:#c9302c; }
+    select, input { border:1px solid #ccc; background:white; color:black; }
+    main {flex:1; display:flex; flex-direction:column; align-items:center; padding:20px; gap:20px;}
+    .card {
+      width:100%; max-width:700px; background:#fff; border-radius:12px;
+      padding:20px; box-shadow:0 2px 6px rgba(0,0,0,0.15);
+      display:flex; flex-direction:column; gap:16px;
+    }
+    .row { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; }
+    #console {
+      width:100%; max-width:700px; height:260px; background:black; color:#0f0;
+      font-family:monospace; padding:8px; overflow-y:auto; border-radius:8px;
+      box-shadow:0 2px 6px rgba(0,0,0,0.15);
+      box-sizing:border-box; white-space:pre-wrap;
+    }
+    .label { font-size:14px; color:#555; margin-bottom:4px; }
+
+    .statusbar {
+      display:flex; align-items:center; justify-content:space-between;
+      gap:10px; font-size:14px; color:#222;
+    }
+    .badge {
+      padding:4px 10px; border-radius:999px; font-weight:600;
+      border:1px solid #ccc; background:#eee;
+    }
+    .badge.ok { background:#dff0d8; border-color:#b2dba1; color:#2b542c; }
+    .badge.bad { background:#f2dede; border-color:#ebcccc; color:#a94442; }
+    .badge.wait { background:#fcf8e3; border-color:#faebcc; color:#8a6d3b; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Просмотр данных МК</strong>
+    <button onclick="goBack()">⬅ Вернуться к редактору</button>
+  </header>
+
+  <main>
+    <div class="card">
+      <div class="statusbar">
+        <div>
+          <span class="badge wait" id="statusBadge">Отключено</span>
+          <span id="statusText" style="margin-left:10px; color:#555;">Нажми “Подключиться”</span>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button class="danger" onclick="disconnect()">Отключиться</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="label">Режим подключения</div>
+        <select id="connectionMode">
+          <option value="wired">Проводной</option>
+          <option value="wireless" selected>Беспроводной</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="label">IP сервера</div>
+          <input id="serverIp" value="0.0.0.0" placeholder="IP сервера">
+        </div>
+        <div>
+          <div class="label">Порт сервера</div>
+          <input id="serverPort" value="9000" placeholder="Порт" type="number">
+        </div>
+        <div style="display:flex; align-items:flex-end;">
+          <button style="width:100%;" onclick="connectToMC()">Подключиться</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="console">[Ожидание подключения]</div>
+  </main>
+
+  <script>
+    let logSource = null;
+
+    // управление переподключением
+    let manualStop = false;
+    let reconnectTimer = null;
+    let reconnectAttempt = 0;
+    const RECONNECT_MIN_MS = 800;
+    const RECONNECT_MAX_MS = 8000;
+
+    // детектор "замерло" (если долго нет сообщений)
+    let lastMessageAt = 0;
+    let watchdogTimer = null;
+
+    function goBack() {
+      window.location.href = '/';
+    }
+
+    function setStatus(kind, text) {
+      const b = document.getElementById('statusBadge');
+      const t = document.getElementById('statusText');
+
+      b.classList.remove('ok', 'bad', 'wait');
+      if (kind === 'ok') b.classList.add('ok');
+      else if (kind === 'bad') b.classList.add('bad');
+      else b.classList.add('wait');
+
+      b.textContent = (kind === 'ok') ? 'Подключено'
+                    : (kind === 'bad') ? 'Ошибка'
+                    : 'Ожидание';
+
+      t.textContent = text || '';
+    }
+
+    function clearConsole() {
+      document.getElementById('console').innerText = '';
+    }
+
+    function log(msg) {
+      const c = document.getElementById('console');
+      c.innerText += (c.innerText ? '\n' : '') + msg;
+      c.scrollTop = c.scrollHeight;
+    }
+
+    function buildUrl() {
+      const mode = document.getElementById('connectionMode').value;
+      const ip = (document.getElementById('serverIp').value || '').trim();
+      const port = (document.getElementById('serverPort').value || '').trim();
+      const params = new URLSearchParams({ mode, ip, port });
+      return '/mc-log-stream?' + params.toString();
+    }
+
+    function stopTimers() {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (watchdogTimer) { clearInterval(watchdogTimer); watchdogTimer = null; }
+    }
+
+    function disconnect() {
+      manualStop = true;
+      stopTimers();
+
+      if (logSource) {
+        try { logSource.close(); } catch(e) {}
+        logSource = null;
+      }
+
+      setStatus('wait', 'Отключено вручную');
+      log('[Отключено]');
+    }
+
+    function scheduleReconnect(reason) {
+      if (manualStop) return;
+
+      reconnectAttempt++;
+      const backoff = Math.min(RECONNECT_MAX_MS, RECONNECT_MIN_MS * Math.pow(1.5, reconnectAttempt));
+      const delay = Math.floor(backoff);
+
+      setStatus('wait', `Переподключение через ${delay} мс (${reason || 'сбой'})...`);
+
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        openEventSource(true);
+      }, delay);
+    }
+
+    function startWatchdog() {
+      lastMessageAt = Date.now();
+      if (watchdogTimer) clearInterval(watchdogTimer);
+
+      watchdogTimer = setInterval(() => {
+        if (manualStop) return;
+        if (!logSource) return;
+
+        const dt = Date.now() - lastMessageAt;
+        // если 25 секунд нет сообщений — считаем, что “замерло”
+        if (dt > 25000) {
+          log(`[watchdog] Нет данных ${Math.floor(dt/1000)}с — переподключаюсь...`);
+          try { logSource.close(); } catch(e) {}
+          logSource = null;
+          scheduleReconnect('нет данных');
+        }
+      }, 3000);
+    }
+
+    function openEventSource(isReconnect) {
+      const url = buildUrl();
+
+      if (logSource) {
+        try { logSource.close(); } catch(e) {}
+        logSource = null;
+      }
+
+      setStatus('wait', (isReconnect ? 'Переподключение...' : 'Подключение...') + ' ' + url);
+
+      try {
+        logSource = new EventSource(url);
+      } catch (e) {
+        log('[Не удалось создать EventSource: ' + e + ']');
+        setStatus('bad', 'EventSource не создался');
+        scheduleReconnect('не удалось создать EventSource');
+        return;
+      }
+
+      logSource.onopen = () => {
+        reconnectAttempt = 0;
+        setStatus('ok', 'Соединение установлено');
+        log(isReconnect ? '[Переподключено]' : '[Подключено]');
+        startWatchdog();
+      };
+
+      logSource.onmessage = e => {
+        if (e && typeof e.data === 'string' && e.data.length) {
+          lastMessageAt = Date.now();
+          log(e.data);
+        }
+      };
+
+      logSource.onerror = () => {
+        setStatus('bad', 'Обрыв/ошибка SSE, переподключаюсь...');
+        log('[Ошибка или обрыв соединения с сервером логов]');
+
+        try { logSource.close(); } catch(e) {}
+        logSource = null;
+
+        scheduleReconnect('ошибка SSE');
+      };
+    }
+
+    function connectToMC() {
+      manualStop = false;
+      stopTimers();
+
+      clearConsole();
+      log('[Подключение к контроллеру...]');
+
+      const mode = document.getElementById('connectionMode').value;
+      const ip = document.getElementById('serverIp').value;
+      const port = document.getElementById('serverPort').value;
+
+      log('Режим: ' + (mode === 'wired' ? 'Проводной' : 'Беспроводной'));
+      log('Сервер: ' + (ip || '<IP не указан>') + ':' + (port || '<порт не указан>'));
+
+      openEventSource(false);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+[tool.poetry]
+name = "picoair-wota-vers"
+version = "0.1.0"
+description = "Flask app for Pico W OTA"
+authors = ["sxeigumen"]
+packages = [{ include = "picoAir_wota_vers" }]
+readme = "README.md"
+
+# В wheel не включаем тяжёлые папки и артефакты
+exclude = [
+  "firmware_cpp/**",
+  "firmware_py/**",
+  "firmware_downloader/**",
+  "pico_c/**",
+  "pico_py/**",
+  "Sketches/**",
+  "__pycache__/**",
+  "*.uf2",
+  "*.elf",
+  "*.bin"
+]
+
+[tool.poetry.dependencies]
+python = ">=3.10,<3.13"
+flask = "^3.0.0"
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.6.0"
+pytest = "^8.0.0"
+
+[tool.poetry.scripts]
+picoair = "picoAir_wota_vers.cli:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+

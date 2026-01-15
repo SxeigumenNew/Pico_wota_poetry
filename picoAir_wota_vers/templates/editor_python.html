@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Редактор Python</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/dracula.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/python/python.min.js"></script>
+<style>
+body {margin:0; font-family:sans-serif; background:#f5f5f5; display:flex; flex-direction:column; height:100vh;}
+header {
+  background:#333; color:white; padding:10px 20px;
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.2);
+}
+button, select, input {
+  padding:8px 14px; border:none; border-radius:8px;
+  cursor:pointer; font-size:14px; transition:0.2s;
+  box-sizing:border-box;
+}
+button { background:#4CAF50; color:white; }
+button:hover { background:#45a049; }
+select, input { background:white; color:black; border:1px solid #ccc; }
+main {flex:1; display:flex; flex-direction:column; align-items:center; padding:20px; gap:20px;}
+#editor {width:100%; max-width:1400px; height:600px; border:1px solid #ccc; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.15);}
+.CodeMirror {width:100% !important; height:100% !important;}
+#console {width:100%; max-width:1400px; height:200px; background:black; color:#0f0; font-family:monospace; padding:8px; overflow-y:auto; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.15);}
+.dark .CodeMirror {background:#282a36; color:white;}
+.dark #console {background:#1e1e1e; color:#f8f8f2;}
+</style>
+</head>
+<body>
+<header>
+  <button onclick="saveSketch()">Сохранить скетч</button>
+  <button onclick="sendSketch()">Отправить скетч (Wi-Fi)</button>
+  <button onclick="sendSketchUsb()">Отправить скетч (USB)</button>
+  <button onclick="getFiles()">Получить файлы</button>
+  <button onclick="goDocs()">Документация</button>
+  <button onclick="goMCData()">Просмотр данных МК</button>
+  <button onclick="toggleTheme()">Светлая / Тёмная</button>
+
+  <!-- НОВОЕ: кнопка управления устройствами -->
+  <button onclick="goDevices()">Добавить устройство</button>
+
+  <select id="deviceSelect"></select>
+
+  <select id="langSelect" onchange="changeLanguage()">
+    <option value="python" selected>Python</option>
+    <option value="c++">C/C++</option>
+  </select>
+
+  <!-- +++ ДОБАВЛЕНО: проекты +++ -->
+  <input id="projectName" placeholder="Название проекта" style="min-width:220px;">
+  <button onclick="projectSave()">Сохранить</button>
+  <button onclick="projectSaveAs()">Сохранить как…</button>
+  <button onclick="goProjects()">Проекты</button>
+  <!-- +++ /ДОБАВЛЕНО +++ -->
+</header>
+
+<main>
+  <div style="width:100%; max-width:1400px; display:grid; grid-template-columns: repeat(4, 1fr); gap:10px;">
+    <input id="wifiSsid" placeholder="Wi-Fi SSID (При компиляции)" style="padding:8px; border-radius:8px; border:1px solid #ccc;">
+    <input id="wifiPass" placeholder="Wi-Fi пароль (При компиляции)" type="password" style="padding:8px; border-radius:8px; border:1px solid #ccc;">
+    <input id="serverIp" placeholder="IP сервера (При прошивке)" style="padding:8px; border-radius:8px; border:1px solid #ccc;">
+    <input id="serverPort" placeholder="Порт сервера (При прошивке)" type="number" style="padding:8px; border-radius:8px; border:1px solid #ccc;">
+  </div>
+
+  <div id="editor">
+    <textarea id="editorArea"># Ваш Python скетч...
+WIFI_SSID = "{{WIFI_SSID}}"
+WIFI_PASS = "{{WIFI_PASS}}"
+SERVER_IP = "{{SERVER_IP}}"
+SERVER_PORT = "{{SERVER_PORT}}"
+</textarea>
+  </div>
+  <div id="console">[Консоль готова]</div>
+</main>
+
+<script>
+let editor = CodeMirror.fromTextArea(document.getElementById("editorArea"), {lineNumbers:true,mode:"python",theme:"default"});
+function clearConsole(){document.getElementById("console").innerText="[Консоль очищена]";}
+function logToConsole(msg){const c=document.getElementById("console");c.innerText+="\n"+msg;c.scrollTop=c.scrollHeight;}
+function getCfg(){return{wifi_ssid: wifiSsid.value, wifi_pass: wifiPass.value, server_ip: serverIp.value, server_port: serverPort.value};}
+
+function saveSketch(){
+  clearConsole();
+  fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:editor.getValue(),lang:"python",...getCfg()})})
+  .then(r=>r.json()).then(d=>logToConsole(d.message)).catch(e=>logToConsole("Ошибка сохранения: "+e));
+}
+
+// Wi-Fi (как было)
+function sendSketch(){
+  clearConsole();
+  const deviceId=deviceSelect.value;
+  if(!deviceId){logToConsole("Сначала выберите устройство!");return;}
+  fetch('/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({device:deviceId,lang:"python",...getCfg(),code:editor.getValue()})})
+  .then(r=>r.json()).then(d=>logToConsole(d.message)).catch(e=>logToConsole("Ошибка отправки: "+e));
+}
+
+// USB (новое)
+function sendSketchUsb(){
+  clearConsole();
+  const deviceId=deviceSelect.value;
+  if(!deviceId){logToConsole("Сначала выберите устройство!");return;}
+  fetch('/send-usb',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({device:deviceId,lang:"python"})})
+  .then(r=>r.json()).then(d=>logToConsole(d.message)).catch(e=>logToConsole("Ошибка отправки (USB): "+e));
+}
+
+function getFiles(){
+  clearConsole();
+  fetch('/download_firmware?lang=python').then(async r=>{
+    if(!r.ok){try{const j=await r.json();logToConsole(j.message);}catch{logToConsole("Прошивок ещё нет.");}return;}
+    return r.blob();
+  }).then(b=>{if(!b)return;const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download='firmware_py.zip';a.click();URL.revokeObjectURL(u);logToConsole("Архив скачан.");});
+}
+function goDocs(){window.location.href='/docs';}
+function goMCData(){window.location.href='/mc-data';}
+function goDevices(){window.location.href='/devices';}
+function changeLanguage(){if(langSelect.value==='c++')window.location.href='/cpp';}
+function toggleTheme(){document.body.classList.toggle('dark');editor.setOption('theme',document.body.classList.contains('dark')?'dracula':'default');}
+
+/* ====================== УСТРОЙСТВА (НОВОЕ) ====================== */
+
+let devicesCache = [];
+
+function renderDevicesSelect(){
+  const sel = document.getElementById("deviceSelect");
+  sel.innerHTML = "";
+
+  const opt0 = document.createElement("option");
+  opt0.value = "";
+  opt0.textContent = "Выберите устройство";
+  sel.appendChild(opt0);
+
+  for(const d of devicesCache){
+    const opt = document.createElement("option");
+    opt.value = d.id;
+    opt.textContent = `${d.name} (${d.ip})`;
+    sel.appendChild(opt);
+  }
+}
+
+function applySelectedDevice(){
+  const id = deviceSelect.value;
+  const d = devicesCache.find(x => x.id === id);
+  if(!d) return;
+  serverIp.value = d.ip || "";
+  serverPort.value = d.port || "";
+}
+
+deviceSelect.addEventListener("change", applySelectedDevice);
+
+function loadDevices(){
+  fetch('/api/devices/list')
+    .then(r=>r.json())
+    .then(d=>{
+      if(!d.ok){ logToConsole(d.message || "Не удалось загрузить список устройств"); return; }
+      devicesCache = d.devices || [];
+      renderDevicesSelect();
+    })
+    .catch(e=>logToConsole("Ошибка загрузки устройств: " + e));
+}
+
+/* ====================== ПРОЕКТЫ (PYTHON) ====================== */
+
+const AUTO_SAVE_SEC = 10;
+let currentProjectId = null;
+let dirty = false;
+
+function goProjects(){ window.location.href='/projects'; }
+
+editor.on("change", () => { dirty = true; });
+
+function projectPayload(forceNewId){
+  return {
+    id: forceNewId ? "" : (currentProjectId || ""),
+    name: (projectName.value || "").trim(),
+    lang: "python",
+    code: editor.getValue(),
+    extra: ""
+  };
+}
+
+function projectSave(){
+  const name = (projectName.value || "").trim();
+  if(!name){ logToConsole("Укажи название проекта (для сохранения)."); return; }
+
+  fetch('/api/project/save', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(projectPayload(false))
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(!d.ok){ logToConsole(d.message || "Ошибка сохранения проекта"); return; }
+    currentProjectId = d.project.id;
+    dirty = false;
+    logToConsole("Проект сохранён: " + d.project.name + " (id=" + d.project.id + ")");
+  })
+  .catch(e=>logToConsole("Ошибка сохранения проекта: " + e));
+}
+
+function projectSaveAs(){
+  const name = (projectName.value || "").trim();
+  if(!name){ logToConsole("Укажи название проекта (для сохранения)."); return; }
+
+  fetch('/api/project/save', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(projectPayload(true))
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(!d.ok){ logToConsole(d.message || "Ошибка сохранения проекта"); return; }
+    currentProjectId = d.project.id;
+    dirty = false;
+    logToConsole("Создана копия (Save As): " + d.project.name + " (id=" + d.project.id + ")");
+  })
+  .catch(e=>logToConsole("Ошибка сохранения проекта: " + e));
+}
+
+function loadProjectIfAny(){
+  const params = new URLSearchParams(window.location.search);
+  const pid = params.get("project");
+  if(!pid) return;
+
+  fetch('/api/project/get?id=' + encodeURIComponent(pid))
+    .then(r=>r.json())
+    .then(d=>{
+      if(!d.ok){ logToConsole(d.message || "Не удалось загрузить проект"); return; }
+      currentProjectId = d.project.id;
+      projectName.value = d.project.name || "";
+      editor.setValue(d.project.code || "");
+      dirty = false;
+      logToConsole("Загружен проект: " + (d.project.name || d.project.id));
+    })
+    .catch(e=>logToConsole("Ошибка загрузки проекта: " + e));
+}
+
+setInterval(() => {
+  if(!currentProjectId) return;
+  if(!dirty) return;
+  if(!(projectName.value || "").trim()) return;
+
+  fetch('/api/project/save', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(projectPayload(false))
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(d.ok){
+      dirty = false;
+      logToConsole("[Автосохранение] " + (d.project.saved_at || ""));
+    }
+  })
+  .catch(()=>{});
+}, AUTO_SAVE_SEC * 1000);
+
+window.addEventListener('load', () => {
+  loadDevices();
+  loadProjectIfAny();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pioasm/CMakeFiles/pioasm.dir
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pioasm/CMakeFiles/edit_cache.dir
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pioasm/CMakeFiles/rebuild_cache.dir

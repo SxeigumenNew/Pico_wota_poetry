@@ -1,0 +1,13 @@
+# Target labels
+ PioasmBuild
+# Source files and their labels
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/CMakeFiles/PioasmBuild
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/CMakeFiles/PioasmBuild.rule
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/CMakeFiles/PioasmBuild-complete.rule
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/pioasm/src/PioasmBuild-stamp/PioasmBuild-build.rule
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/pioasm/src/PioasmBuild-stamp/PioasmBuild-configure.rule
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/pioasm/src/PioasmBuild-stamp/PioasmBuild-download.rule
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/pioasm/src/PioasmBuild-stamp/PioasmBuild-install.rule
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/pioasm/src/PioasmBuild-stamp/PioasmBuild-mkdir.rule
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/pioasm/src/PioasmBuild-stamp/PioasmBuild-patch.rule
+/home/sxeigumen/PycharmProjects/PicoAir_wota_vers/pico_c/project_c/build/pico-sdk/src/rp2_common/cyw43_driver/pioasm/src/PioasmBuild-stamp/PioasmBuild-update.rule

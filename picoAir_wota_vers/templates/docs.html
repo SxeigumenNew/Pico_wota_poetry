@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Документация</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:#fafafa; }
+    header { background:#333; color:#fff; padding:12px 20px; display:flex; align-items:center; justify-content:space-between; }
+    main { max-width: 900px; margin: 20px auto; background: #fff; padding: 24px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+    #content h1,h2,h3 { margin-top: 1.2em; }
+    pre, code { background:#f4f4f4; border-radius:6px; padding:2px 6px; }
+    pre { padding:12px; overflow:auto; }
+    a { color:#0a58ca; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button { background:#4CAF50; color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; }
+    button:hover { background:#45a049; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Документация</strong>
+    <button onclick="window.location.href='/'">⬅ Вернуться</button>
+  </header>
+  <main>
+    <div id="content">Загрузка документации...</div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script>
+    fetch('/static/docs/README.md')
+      .then(r => {
+        if (!r.ok) throw new Error('Не удалось загрузить README.md');
+        return r.text();
+      })
+      .then(md => { document.getElementById('content').innerHTML = marked.parse(md); })
+      .catch(err => { document.getElementById('content').textContent = err.message; });
+  </script>
+</body>
+</html>

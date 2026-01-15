@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Устройства</title>
+<style>
+  body { margin:0; font-family:sans-serif; background:#f5f5f5; min-height:100vh; }
+  header {
+    background:#333; color:white; padding:10px 20px;
+    display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.2);
+    margin:10px;
+  }
+  button, input {
+    padding:8px 14px; border:none; border-radius:8px;
+    cursor:pointer; font-size:14px; transition:0.2s;
+    box-sizing:border-box;
+  }
+  button { background:#4CAF50; color:white; }
+  button:hover { background:#45a049; }
+  input { background:white; color:black; border:1px solid #ccc; }
+  .wrap { max-width:1100px; margin:0 auto; padding:10px; }
+  .card {
+    background:white; border-radius:12px; padding:14px; box-shadow:0 2px 10px rgba(0,0,0,0.08);
+    margin:10px 0;
+  }
+  .grid { display:grid; grid-template-columns: 2fr 2fr 1fr auto; gap:10px; }
+  .grid > * { width:100%; }
+  .row {
+    display:grid; grid-template-columns: 2fr 2fr 1fr auto auto; gap:10px; align-items:center;
+    padding:8px 0; border-top:1px solid #eee;
+  }
+  .row:first-child { border-top:none; }
+  .muted { color:#666; font-size:12px; }
+  .danger { background:#e53935; }
+  .danger:hover { background:#d32f2f; }
+  .secondary { background:#1976d2; }
+  .secondary:hover { background:#1565c0; }
+</style>
+</head>
+<body>
+
+<header>
+  <button onclick="goBack()">← Назад</button>
+  <button onclick="goPython()">Python</button>
+  <button onclick="goCpp()">C/C++</button>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <h3 style="margin:0 0 10px 0;">Добавить новое устройство</h3>
+    <div class="grid">
+      <input id="name" placeholder="Имя устройства">
+      <input id="ip" placeholder="IP">
+      <input id="port" placeholder="Порт" type="number">
+      <button onclick="addDevice()">Добавить новое устройство</button>
+    </div>
+    <div id="msg" class="muted" style="margin-top:8px;"></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 10px 0;">Список устройств</h3>
+    <div id="list"></div>
+    <div class="muted" style="margin-top:10px;">
+      Подсказка: изменения сразу сохраняются в <b>Sketches/devices.json</b> и будут видны в шторках редакторов после обновления страницы.
+    </div>
+  </div>
+</div>
+
+<script>
+let devices = [];
+
+function setMsg(t){ document.getElementById("msg").textContent = t || ""; }
+
+function goBack(){ history.back(); }
+function goPython(){ window.location.href = '/'; }
+function goCpp(){ window.location.href = '/cpp'; }
+
+function load(){
+  fetch('/api/devices/list')
+    .then(r=>r.json())
+    .then(d=>{
+      if(!d.ok){ setMsg(d.message || "Не удалось загрузить устройства"); return; }
+      devices = d.devices || [];
+      render();
+    })
+    .catch(e=>setMsg("Ошибка загрузки: " + e));
+}
+
+function render(){
+  const box = document.getElementById("list");
+  box.innerHTML = "";
+
+  if(!devices.length){
+    box.innerHTML = "<div class='muted'>Пока нет устройств.</div>";
+    return;
+  }
+
+  for(const dev of devices){
+    const row = document.createElement("div");
+    row.className = "row";
+
+    row.innerHTML = `
+      <input data-k="name" value="${escapeHtml(dev.name || "")}">
+      <input data-k="ip" value="${escapeHtml(dev.ip || "")}">
+      <input data-k="port" type="number" value="${escapeHtml(String(dev.port || ""))}">
+      <button class="secondary">Сохранить</button>
+      <button class="danger">Удалить</button>
+      <div class="muted" style="grid-column: 1 / -1;">
+        ${dev.id} · обновлено: ${escapeHtml(dev.updated_at || dev.created_at || "")}
+      </div>
+    `;
+
+    const btnSave = row.querySelector("button.secondary");
+    const btnDel  = row.querySelector("button.danger");
+
+    btnSave.addEventListener("click", () => updateDevice(dev.id, row));
+    btnDel.addEventListener("click", () => deleteDevice(dev.id));
+
+    box.appendChild(row);
+  }
+}
+
+function escapeHtml(s){
+  return (s || "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+}
+
+function addDevice(){
+  const name = document.getElementById("name").value.trim();
+  const ip   = document.getElementById("ip").value.trim();
+  const port = document.getElementById("port").value.trim();
+
+  fetch('/api/devices/add', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name, ip, port})
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(!d.ok){ setMsg(d.message || "Ошибка добавления"); return; }
+    setMsg("Добавлено: " + (d.device?.name || ""));
+    document.getElementById("name").value = "";
+    document.getElementById("ip").value = "";
+    document.getElementById("port").value = "";
+    load();
+  })
+  .catch(e=>setMsg("Ошибка: " + e));
+}
+
+function updateDevice(id, row){
+  const name = row.querySelector('input[data-k="name"]').value.trim();
+  const ip   = row.querySelector('input[data-k="ip"]').value.trim();
+  const port = row.querySelector('input[data-k="port"]').value.trim();
+
+  fetch('/api/devices/update', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({id, name, ip, port})
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(!d.ok){ setMsg(d.message || "Ошибка обновления"); return; }
+    setMsg("Сохранено: " + (d.device?.name || ""));
+    load();
+  })
+  .catch(e=>setMsg("Ошибка: " + e));
+}
+
+function deleteDevice(id){
+  fetch('/api/devices/delete', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({id})
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(!d.ok){ setMsg(d.message || "Ошибка удаления"); return; }
+    setMsg("Удалено.");
+    load();
+  })
+  .catch(e=>setMsg("Ошибка: " + e));
+}
+
+window.addEventListener("load", load);
+</script>
+
+</body>
+</html>
